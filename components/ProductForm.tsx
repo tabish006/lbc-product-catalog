@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import { supabase, Product, Category, ProductFormData } from '@/lib/supabase'
 import { X, Upload } from 'lucide-react'
+import LoadingSpinner from '@/components/LoadingSpinner'
 
 interface ProductFormProps {
   product?: Product | null
@@ -23,9 +24,13 @@ export default function ProductForm({
     description: '',
     category_id: 0,
     image_url: '',
+    status: 'active',
   })
   const [uploading, setUploading] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
   const [imageFile, setImageFile] = useState<File | null>(null)
+  const [compressImage, setCompressImage] = useState(true)
+  const [compressionQuality, setCompressionQuality] = useState(80)
 
   useEffect(() => {
     if (product) {
@@ -35,6 +40,7 @@ export default function ProductForm({
         description: product.description,
         category_id: product.category_id,
         image_url: product.image_url,
+        status: product.status,
       })
     } else if (categories.length > 0) {
       setFormData(prev => ({ ...prev, category_id: categories[0].id }))
@@ -57,6 +63,52 @@ export default function ProductForm({
     }
   }
 
+  const compressImageToWebP = (file: File, quality: number): Promise<File> => {
+    return new Promise((resolve, reject) => {
+      const canvas = document.createElement('canvas')
+      const ctx = canvas.getContext('2d')
+      const img = new Image()
+      
+      img.onload = () => {
+        // Calculate dimensions while maintaining aspect ratio
+        const maxWidth = 1920
+        const maxHeight = 1080
+        let { width, height } = img
+        
+        if (width > maxWidth || height > maxHeight) {
+          const ratio = Math.min(maxWidth / width, maxHeight / height)
+          width *= ratio
+          height *= ratio
+        }
+        
+        canvas.width = width
+        canvas.height = height
+        
+        // Draw and compress image
+        ctx?.drawImage(img, 0, 0, width, height)
+        
+        canvas.toBlob(
+          (blob) => {
+            if (blob) {
+              const compressedFile = new File([blob], file.name.replace(/\.[^/.]+$/, '.webp'), {
+                type: 'image/webp',
+                lastModified: Date.now()
+              })
+              resolve(compressedFile)
+            } else {
+              reject(new Error('Failed to compress image'))
+            }
+          },
+          'image/webp',
+          quality / 100
+        )
+      }
+      
+      img.onerror = () => reject(new Error('Failed to load image'))
+      img.src = URL.createObjectURL(file)
+    })
+  }
+
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
@@ -65,13 +117,24 @@ export default function ProductForm({
     setUploading(true)
 
     try {
-      const fileExt = file.name.split('.').pop()
+      let fileToUpload = file
+      let fileExt = 'webp'
+      
+      if (compressImage) {
+        // Compress and convert to WebP
+        fileToUpload = await compressImageToWebP(file, compressionQuality)
+        fileExt = 'webp'
+      } else {
+        // Use original file
+        fileExt = file.name.split('.').pop() || 'jpg'
+      }
+      
       const fileName = `${Math.random()}.${fileExt}`
       const filePath = `products/${fileName}`
 
       const { error: uploadError } = await supabase.storage
         .from('product-images')
-        .upload(filePath, file)
+        .upload(filePath, fileToUpload)
 
       if (uploadError) throw uploadError
 
@@ -88,13 +151,19 @@ export default function ProductForm({
     }
   }
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!formData.name || !formData.description || !formData.category_id) {
       alert('Please fill in all required fields')
       return
     }
-    onSubmit(formData)
+    
+    setSubmitting(true)
+    try {
+      await onSubmit(formData)
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -183,8 +252,87 @@ export default function ProductForm({
 
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">
+                Product Status
+              </label>
+              <div className="flex items-center space-x-4">
+                <label className="flex items-center space-x-2">
+                  <input
+                    type="radio"
+                    name="status"
+                    value="active"
+                    checked={formData.status === 'active'}
+                    onChange={(e) => setFormData(prev => ({ ...prev, status: e.target.value as 'active' | 'inactive' }))}
+                    className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300"
+                  />
+                  <span className="text-sm text-gray-700">Active (Visible to public)</span>
+                </label>
+                <label className="flex items-center space-x-2">
+                  <input
+                    type="radio"
+                    name="status"
+                    value="inactive"
+                    checked={formData.status === 'inactive'}
+                    onChange={(e) => setFormData(prev => ({ ...prev, status: e.target.value as 'active' | 'inactive' }))}
+                    className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300"
+                  />
+                  <span className="text-sm text-gray-700">Inactive (Hidden from public)</span>
+                </label>
+              </div>
+              <p className="text-sm text-gray-500 mt-1">
+                Active products are visible to customers, inactive products are hidden but remain in your admin panel.
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
                 Product Image
               </label>
+              
+              {/* Image Compression Options */}
+              <div className="mb-4 p-4 bg-gray-50 rounded-lg border border-gray-200">
+                <div className="flex items-center space-x-3 mb-3">
+                  <input
+                    type="checkbox"
+                    id="compress-image"
+                    checked={compressImage}
+                    onChange={(e) => setCompressImage(e.target.checked)}
+                    className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded"
+                  />
+                  <label htmlFor="compress-image" className="text-sm font-medium text-gray-700">
+                    Compress image to WebP format
+                  </label>
+                </div>
+                
+                {compressImage && (
+                  <div className="ml-7 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <label className="text-sm text-gray-600">Quality: {compressionQuality}%</label>
+                      <span className="text-xs text-gray-500">
+                        {compressionQuality >= 80 ? 'High' : compressionQuality >= 60 ? 'Medium' : 'Low'}
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min="10"
+                      max="100"
+                      value={compressionQuality}
+                      onChange={(e) => setCompressionQuality(parseInt(e.target.value))}
+                      className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer slider"
+                    />
+                    <div className="flex justify-between text-xs text-gray-500">
+                      <span>Smaller file</span>
+                      <span>Better quality</span>
+                    </div>
+                    <p className="text-xs text-gray-500">
+                      WebP provides high resolution with minimal file size. 
+                      {compressionQuality >= 80 ? ' High quality recommended for product images.' : 
+                       compressionQuality >= 60 ? ' Balanced quality and file size.' : 
+                       ' Smaller file size, may reduce quality.'}
+                    </p>
+                  </div>
+                )}
+              </div>
+              
               <div className="flex items-center space-x-4">
                 {formData.image_url && (
                   <div className="relative">
@@ -208,7 +356,7 @@ export default function ProductForm({
                     className="flex items-center space-x-2 px-4 py-2 border border-gray-300 rounded-lg cursor-pointer hover:bg-gray-50 transition-colors"
                   >
                     {uploading ? (
-                      <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-indigo-600"></div>
+                      <LoadingSpinner size="sm" variant="dots" />
                     ) : (
                       <Upload className="h-4 w-4 text-gray-600" />
                     )}
@@ -231,8 +379,16 @@ export default function ProductForm({
               <button
                 type="submit"
                 className="btn-primary"
+                disabled={submitting}
               >
-                {product ? 'Update Product' : 'Add Product'}
+                {submitting ? (
+                  <div className="flex items-center space-x-2">
+                    <LoadingSpinner size="sm" variant="dots" />
+                    <span>{product ? 'Updating...' : 'Adding...'}</span>
+                  </div>
+                ) : (
+                  <span>{product ? 'Update Product' : 'Add Product'}</span>
+                )}
               </button>
             </div>
           </form>

@@ -4,15 +4,17 @@ import Image from 'next/image'
 import { useState } from 'react'
 import { Product } from '@/lib/supabase'
 import { Edit, Trash2 } from 'lucide-react'
+import LoadingSpinner from './LoadingSpinner'
 import PlaceholderImage from './PlaceholderImage'
 
 interface ProductListProps {
   products: Product[]
   onEdit: (product: Product) => void
   onDelete: (productId: number) => void
+  deletingProduct?: number | null
 }
 
-export default function ProductList({ products, onEdit, onDelete }: ProductListProps) {
+export default function ProductList({ products, onEdit, onDelete, deletingProduct }: ProductListProps) {
   const [imageErrors, setImageErrors] = useState<Record<number, boolean>>({})
 
   const handleImageError = (productId: number) => {
@@ -47,6 +49,9 @@ export default function ProductList({ products, onEdit, onDelete }: ProductListP
               </th>
               <th className="px-3 sm:px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
                 Price
+              </th>
+              <th className="px-3 sm:px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
+                Status
               </th>
               <th className="px-3 sm:px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
                 Created
@@ -101,6 +106,15 @@ export default function ProductList({ products, onEdit, onDelete }: ProductListP
                     </span>
                   )}
                 </td>
+                <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
+                  <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                    product.status === 'active' 
+                      ? 'bg-green-100 text-green-800 border border-green-200' 
+                      : 'bg-gray-100 text-gray-800 border border-gray-200'
+                  }`}>
+                    {product.status === 'active' ? 'Active' : 'Inactive'}
+                  </span>
+                </td>
                 <td className="px-3 sm:px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                   {new Date(product.created_at).toLocaleDateString()}
                 </td>
@@ -115,10 +129,19 @@ export default function ProductList({ products, onEdit, onDelete }: ProductListP
                     </button>
                     <button
                       onClick={() => onDelete(product.id)}
-                      className="text-red-600 hover:text-red-900 p-1 sm:p-2 rounded-lg hover:bg-red-50 transition-colors"
+                      disabled={deletingProduct === product.id}
+                      className={`p-1 sm:p-2 rounded-lg transition-colors ${
+                        deletingProduct === product.id
+                          ? 'text-gray-400 cursor-not-allowed'
+                          : 'text-red-600 hover:text-red-900 hover:bg-red-50'
+                      }`}
                       title="Delete product"
                     >
-                      <Trash2 className="h-4 w-4" />
+                      {deletingProduct === product.id ? (
+                        <LoadingSpinner size="sm" variant="dots" />
+                      ) : (
+                        <Trash2 className="h-4 w-4" />
+                      )}
                     </button>
                   </div>
                 </td>

@@ -19,6 +19,7 @@ export interface Product {
   description: string
   category_id: number
   image_url: string
+  status: 'active' | 'inactive'
   created_at: string
   category?: Category
 }
@@ -29,6 +30,7 @@ export interface ProductFormData {
   description: string
   category_id: number
   image_url: string
+  status: 'active' | 'inactive'
 }
 
 export interface Settings {

@@ -17,8 +17,10 @@ A modern, responsive product catalog web application built with Next.js 14 and S
 
 - **Secure Authentication**: Supabase Auth with email/password login
 - **Product Management**: Add, edit, and delete products
-- **Image Upload**: Upload product images to Supabase Storage
+- **Product Status Control**: Toggle products between active (public) and inactive (hidden) states
+- **Image Upload**: Upload product images to Supabase Storage with WebP compression
 - **Category Management**: Create, edit, and delete product categories
+- **Status Filtering**: Filter products by status in admin panel
 - **Responsive Admin Interface**: Full-featured admin dashboard
 
 ### Technical Features
@@ -174,6 +176,7 @@ Make sure to add the same environment variables in your Vercel project settings:
 - **Protected Routes**: Admin routes require authentication
 - **Input Validation**: Form validation and sanitization
 - **Secure File Uploads**: Image uploads with proper policies
+- **Product Visibility Control**: Public catalog only shows active products
 
 ## 📱 Responsive Design
 
@@ -185,6 +188,16 @@ The application is fully responsive and works on:
 - Large screens (1280px+)
 
 ## 🎨 Customization
+
+### Product Status Management
+
+The system now includes a product status feature that allows admins to control product visibility:
+
+- **Active Products**: Visible to customers in the public catalog
+- **Inactive Products**: Hidden from public view but remain in admin panel
+- **Status Toggle**: Easy switching between active/inactive states
+- **Admin Filtering**: Filter products by status in admin dashboard
+- **Public Safety**: Only active products appear in customer-facing pages
 
 ### Colors
 

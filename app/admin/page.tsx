@@ -9,6 +9,8 @@ import ProductList from '@/components/ProductList'
 import CategoryManager from '@/components/CategoryManager'
 import SettingsPanel from '@/components/SettingsPanel'
 import LoadingSpinner from '@/components/LoadingSpinner'
+import SkeletonLoader from '@/components/SkeletonLoader'
+import PageLoader from '@/components/PageLoader'
 import { Settings, Plus, FolderOpen } from 'lucide-react'
 
 export default function AdminPage() {
@@ -16,11 +18,49 @@ export default function AdminPage() {
   const [user, setUser] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [products, setProducts] = useState<Product[]>([])
+  const [allProducts, setAllProducts] = useState<Product[]>([])
   const [categories, setCategories] = useState<Category[]>([])
   const [showProductForm, setShowProductForm] = useState(false)
   const [editingProduct, setEditingProduct] = useState<Product | null>(null)
   const [showCategoryManager, setShowCategoryManager] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all')
+  const [filterLoading, setFilterLoading] = useState(false)
+  const [deletingProduct, setDeletingProduct] = useState<number | null>(null)
+
+  // Utility function to delete image from storage
+  const deleteImageFromStorage = async (imageUrl: string) => {
+    if (!imageUrl || 
+        imageUrl.includes('/placeholder-product.jpg') || 
+        !imageUrl.includes('supabase.co')) {
+      return
+    }
+
+    try {
+      const urlParts = imageUrl.split('/')
+      const fileName = urlParts[urlParts.length - 1]
+      const filePath = `products/${fileName}`
+      
+      const { error } = await supabase.storage
+        .from('product-images')
+        .remove([filePath])
+      
+      if (error) {
+        console.warn('Warning: Could not delete image file from storage:', error)
+      }
+    } catch (error) {
+      console.warn('Warning: Could not delete image file from storage:', error)
+    }
+  }
+
+  // Function to apply status filter
+  const applyStatusFilter = (productsToFilter: Product[], filter: 'all' | 'active' | 'inactive') => {
+    if (filter === 'all') {
+      setProducts(productsToFilter)
+    } else {
+      setProducts(productsToFilter.filter(p => p.status === filter))
+    }
+  }
 
   useEffect(() => {
     checkUser()
@@ -61,7 +101,9 @@ export default function AdminPage() {
         .order('created_at', { ascending: false })
       
       if (error) throw error
-      setProducts(data || [])
+      const fetchedProducts = data || []
+      setAllProducts(fetchedProducts)
+      applyStatusFilter(fetchedProducts, statusFilter)
     } catch (error) {
       console.error('Error fetching products:', error)
     }
@@ -94,24 +136,47 @@ export default function AdminPage() {
   const handleDeleteProduct = async (productId: number) => {
     if (!confirm('Are you sure you want to delete this product?')) return
 
+    setDeletingProduct(productId)
     try {
-      const { error } = await supabase
+      // First, get the product details to find the image URL
+      const { data: product, error: fetchError } = await supabase
+        .from('products')
+        .select('image_url')
+        .eq('id', productId)
+        .single()
+      
+      if (fetchError) throw fetchError
+
+      // Delete the image file from storage if it exists
+      if (product?.image_url) {
+        await deleteImageFromStorage(product.image_url)
+      }
+
+      // Delete the product from the database
+      const { error: deleteError } = await supabase
         .from('products')
         .delete()
         .eq('id', productId)
       
-      if (error) throw error
+      if (deleteError) throw deleteError
       
       await fetchProducts()
     } catch (error) {
       console.error('Error deleting product:', error)
       alert('Failed to delete product')
+    } finally {
+      setDeletingProduct(null)
     }
   }
 
   const handleProductSubmit = async (formData: ProductFormData) => {
     try {
       if (editingProduct) {
+        // Check if the image has changed and delete the old one
+        if (editingProduct.image_url !== formData.image_url && editingProduct.image_url) {
+          await deleteImageFromStorage(editingProduct.image_url)
+        }
+
         const { error } = await supabase
           .from('products')
           .update(formData)
@@ -145,11 +210,7 @@ export default function AdminPage() {
   }
 
   if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-indigo-50 via-white to-purple-50">
-        <LoadingSpinner />
-      </div>
-    )
+    return <PageLoader text="Loading admin dashboard..." variant="minimal" />
   }
 
   if (!user) {
@@ -203,11 +264,122 @@ export default function AdminPage() {
           </button>
         </div>
 
-        <ProductList
-          products={products}
-          onEdit={handleEditProduct}
-          onDelete={handleDeleteProduct}
-        />
+        {/* Status Filter */}
+        <div className="mb-6 bg-white rounded-xl shadow-lg border border-gray-100 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h3 className="text-lg font-semibold text-gray-900 mb-2">Product Status Filter</h3>
+              <p className="text-sm text-gray-600">
+                {allProducts.filter(p => p.status === 'active').length} active • {allProducts.filter(p => p.status === 'inactive').length} inactive
+              </p>
+            </div>
+                          <div className="flex items-center space-x-4">
+                <button
+                  onClick={() => {
+                    setFilterLoading(true)
+                    setStatusFilter('active')
+                    applyStatusFilter(allProducts, 'active')
+                    setTimeout(() => setFilterLoading(false), 300)
+                  }}
+                  disabled={filterLoading}
+                  className={`px-4 py-2 text-sm font-medium rounded-lg border transition-colors ${
+                    statusFilter === 'active'
+                      ? 'text-white bg-green-600 border-green-600'
+                      : 'text-green-700 bg-green-100 border-green-200 hover:bg-green-200'
+                  } ${filterLoading ? 'opacity-50 cursor-not-allowed' : ''}`}
+                >
+                  {filterLoading && statusFilter === 'active' ? (
+                    <LoadingSpinner size="sm" variant="dots" />
+                  ) : (
+                    'Show Active Only'
+                  )}
+                </button>
+                <button
+                  onClick={() => {
+                    setFilterLoading(true)
+                    setStatusFilter('inactive')
+                    applyStatusFilter(allProducts, 'inactive')
+                    setTimeout(() => setFilterLoading(false), 300)
+                  }}
+                  disabled={filterLoading}
+                  className={`px-4 py-2 text-sm font-medium rounded-lg border transition-colors ${
+                    statusFilter === 'inactive'
+                      ? 'text-white bg-gray-600 border-gray-600'
+                      : 'text-gray-700 bg-gray-100 border-gray-200 hover:bg-gray-200'
+                  } ${filterLoading ? 'opacity-50 cursor-not-allowed' : ''}`}
+                >
+                  {filterLoading && statusFilter === 'inactive' ? (
+                    <LoadingSpinner size="sm" variant="dots" />
+                  ) : (
+                    'Show Inactive Only'
+                  )}
+                </button>
+                <button
+                  onClick={() => {
+                    setFilterLoading(true)
+                    setStatusFilter('all')
+                    applyStatusFilter(allProducts, 'all')
+                    setTimeout(() => setFilterLoading(false), 300)
+                  }}
+                  disabled={filterLoading}
+                  className={`px-4 py-2 text-sm font-medium rounded-lg border transition-colors ${
+                    statusFilter === 'all'
+                      ? 'text-white bg-indigo-600 border-indigo-600'
+                      : 'text-indigo-700 bg-indigo-100 border-indigo-200 hover:bg-indigo-200'
+                  } ${filterLoading ? 'opacity-50 cursor-not-allowed' : ''}`}
+                >
+                  {filterLoading && statusFilter === 'all' ? (
+                    <LoadingSpinner size="sm" variant="dots" />
+                  ) : (
+                    'Show All'
+                  )}
+                </button>
+              </div>
+          </div>
+        </div>
+
+        {loading ? (
+          <div className="bg-white shadow-lg rounded-xl overflow-hidden border border-gray-100">
+            <div className="overflow-x-auto">
+              <table className="min-w-full divide-y divide-gray-200">
+                <thead className="bg-gradient-to-r from-indigo-50 to-purple-50">
+                  <tr>
+                    <th className="px-3 sm:px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
+                      Product
+                    </th>
+                    <th className="px-3 sm:px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
+                      Category
+                    </th>
+                    <th className="px-3 sm:px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
+                      Price
+                    </th>
+                    <th className="px-3 sm:px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
+                      Status
+                    </th>
+                    <th className="px-3 sm:px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
+                      Created
+                    </th>
+                    <th className="px-3 sm:px-6 py-3 text-right text-xs font-medium text-gray-700 uppercase tracking-wider">
+                      Actions
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="bg-white divide-y divide-gray-200">
+                  {Array.from({ length: 5 }).map((_, index) => (
+                    <SkeletonLoader key={`skeleton-${index}`} type="table-row" />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ) : (
+          <ProductList
+            products={products}
+            onEdit={handleEditProduct}
+            onDelete={handleDeleteProduct}
+            deletingProduct={deletingProduct}
+          />
+        )}
 
         {showProductForm && (
           <ProductForm
