@@ -167,22 +167,23 @@ export default function ProductForm({
   }
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-      <div className="bg-white rounded-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-2xl">
-        <div className="p-6">
-          <div className="flex justify-between items-center mb-6">
-            <h2 className="text-2xl font-bold text-gray-900">
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-start justify-center p-2 sm:p-4 z-50 overflow-y-auto">
+      <div className="bg-white rounded-xl w-full max-w-2xl max-h-[calc(100vh-2rem)] sm:max-h-[90vh] overflow-y-auto shadow-2xl mx-auto my-auto">
+        <div className="p-4 sm:p-6 space-y-4">
+          <div className="flex justify-between items-start sm:items-center mb-4 sm:mb-6">
+            <h2 className="text-xl sm:text-2xl font-bold text-gray-900">
               {product ? 'Edit Product' : 'Add New Product'}
             </h2>
             <button
               onClick={onCancel}
-              className="text-gray-400 hover:text-gray-600 transition-colors"
+              className="text-gray-400 hover:text-gray-600 transition-colors p-1 -mr-2"
+              aria-label="Close"
             >
-              <X className="h-6 w-6" />
+              <X className="h-5 w-5 sm:h-6 sm:w-6" />
             </button>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-6">
+          <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">
                 Product Name *
@@ -254,28 +255,34 @@ export default function ProductForm({
               <label className="block text-sm font-medium text-gray-700 mb-2">
                 Product Status
               </label>
-              <div className="flex items-center space-x-4">
-                <label className="flex items-center space-x-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="flex items-start space-x-2 p-2 rounded-md border border-gray-200 hover:bg-gray-50">
                   <input
                     type="radio"
                     name="status"
                     value="active"
                     checked={formData.status === 'active'}
                     onChange={(e) => setFormData(prev => ({ ...prev, status: e.target.value as 'active' | 'inactive' }))}
-                    className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300"
+                    className="mt-0.5 h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300"
                   />
-                  <span className="text-sm text-gray-700">Active (Visible to public)</span>
+                  <div>
+                    <div className="text-sm font-medium text-gray-700">Active</div>
+                    <p className="text-xs text-gray-500">Visible to public</p>
+                  </div>
                 </label>
-                <label className="flex items-center space-x-2">
+                <label className="flex items-start space-x-2 p-2 rounded-md border border-gray-200 hover:bg-gray-50">
                   <input
                     type="radio"
                     name="status"
                     value="inactive"
                     checked={formData.status === 'inactive'}
                     onChange={(e) => setFormData(prev => ({ ...prev, status: e.target.value as 'active' | 'inactive' }))}
-                    className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300"
+                    className="mt-0.5 h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300"
                   />
-                  <span className="text-sm text-gray-700">Inactive (Hidden from public)</span>
+                  <div>
+                    <div className="text-sm font-medium text-gray-700">Inactive</div>
+                    <p className="text-xs text-gray-500">Hidden from public</p>
+                  </div>
                 </label>
               </div>
               <p className="text-sm text-gray-500 mt-1">
@@ -333,13 +340,13 @@ export default function ProductForm({
                 )}
               </div>
               
-              <div className="flex items-center space-x-4">
+              <div className="flex flex-col sm:flex-row gap-4">
                 {formData.image_url && (
-                  <div className="relative">
+                  <div className="relative flex-shrink-0">
                     <img
                       src={formData.image_url}
                       alt="Product preview"
-                      className="w-20 h-20 object-cover rounded-lg"
+                      className="w-full max-w-[120px] h-auto aspect-square object-cover rounded-lg"
                     />
                   </div>
                 )}
@@ -353,32 +360,37 @@ export default function ProductForm({
                   />
                   <label
                     htmlFor="image-upload"
-                    className="flex items-center space-x-2 px-4 py-2 border border-gray-300 rounded-lg cursor-pointer hover:bg-gray-50 transition-colors"
+                    className="inline-flex items-center justify-center w-full sm:w-auto space-x-2 px-4 py-2 border border-gray-300 rounded-lg cursor-pointer hover:bg-gray-50 transition-colors"
                   >
                     {uploading ? (
                       <LoadingSpinner size="sm" variant="dots" />
                     ) : (
-                      <Upload className="h-4 w-4 text-gray-600" />
+                      <Upload className="h-4 w-4 text-gray-600 flex-shrink-0" />
                     )}
-                    <span className="text-sm text-gray-600">
+                    <span className="text-sm text-gray-600 whitespace-nowrap">
                       {uploading ? 'Uploading...' : 'Upload Image'}
                     </span>
                   </label>
+                  {formData.image_url && (
+                    <p className="mt-2 text-xs text-gray-500">
+                      Tap the image to change
+                    </p>
+                  )}
                 </div>
               </div>
             </div>
 
-            <div className="flex justify-end space-x-3 pt-4">
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3 pt-4">
               <button
                 type="button"
                 onClick={onCancel}
-                className="btn-secondary"
+                className="btn-secondary py-2.5 px-4"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="btn-primary"
+                className="btn-primary py-2.5 px-4"
                 disabled={submitting}
               >
                 {submitting ? (
